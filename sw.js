@@ -1,5 +1,5 @@
 /* Feuerwehr-Simulator – Service Worker: erst Netz (immer aktuell), sonst Zwischenspeicher (offline spielbar) */
-const CACHE = 'feuerwehr-v1';
+const CACHE = 'feuerwehr-v2';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/util.js', 'js/gfx.js', 'js/post.js', 'js/city.js', 'js/world.js', 'js/fx.js', 'js/fire.js', 'js/water.js', 'js/model.js', 'js/vehicle.js', 'js/traffic.js', 'js/missions.js', 'js/audio.js', 'js/input.js', 'js/main.js',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
