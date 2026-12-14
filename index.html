@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Feuerwehr-Simulator in 3D: mit Löschfahrzeug oder Drehleiter durch den Stadtverkehr zum Brand fahren, löschen und Menschen retten.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<title>Feuerwehr-Simulator</title>
+<meta name="theme-color" content="#0e1013">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+body { margin: 0; } img { max-width: 100%; } [hidden] { display: none !important; }
+</style>
+<style>
+/* Aufbau: Vollbild-3D mit Anzeigen an den Rändern – Auftrag links oben, Instrumente rechts oben, Funk und Karte unten. Eine feste, dunkle Oberfläche wie ein Bediengerät im Fahrzeug. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1013; --panel: rgba(15, 17, 21, .84); --panel2: #181b20; --line: rgba(255, 255, 255, .13);
+  --fg: #eef0f2; --dim: #9aa3ad; --red: #e0252d; --yel: #d9e21f; --blue: #4d95ff; --green: #5fd08a;
+  --disp: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; --text: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 500 15px/1.4 var(--text); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--yel); outline-offset: 2px; }
+.stripe { height: 6px; background: repeating-linear-gradient(-45deg, var(--red) 0 10px, var(--yel) 10px 20px); }
+#err { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 9; background: #5a1014; border: 1px solid var(--red); padding: 10px 14px; border-radius: 4px; }
+#boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--bg); z-index: 8; }
+#boot b { font: 700 40px/1 var(--disp); text-transform: uppercase; letter-spacing: .05em; }
+#boot span { color: var(--dim); }
+
+/* ---------- Anzeigen ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+#left { position: absolute; top: 12px; left: calc(12px + var(--sl)); display: flex; flex-direction: column; gap: 7px; align-items: flex-start; pointer-events: none !important; }
+#left > * { pointer-events: auto; }
+#job { position: relative; width: min(400px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; backdrop-filter: blur(6px); pointer-events: none; }
+#job .in { padding: 9px 14px 11px; }
+#jobT { font: 700 23px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .04em; }
+#jobX { color: #d5d9de; margin-top: 3px; min-height: 2.8em; font-size: 14.5px; }
+#job .bar { height: 4px; background: rgba(255, 255, 255, .12); margin-top: 8px; border-radius: 2px; overflow: hidden; }
+#jobB { height: 100%; width: 0; background: var(--yel); transition: width .4s; }
+#jobTime { position: absolute; right: 14px; top: 15px; font: 600 17px/1 var(--disp); color: var(--dim); font-variant-numeric: tabular-nums; }
+#cluster { position: absolute; top: 12px; right: calc(12px + var(--sr)); display: grid; grid-template-columns: repeat(3, 104px); gap: 6px; pointer-events: none; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px 7px; backdrop-filter: blur(6px); overflow: hidden; white-space: nowrap; }
+.tile small { display: block; font: 600 11.5px/1 var(--disp); letter-spacing: .07em; white-space: nowrap; text-transform: uppercase; color: var(--dim); }
+.tile b { font: 700 27px/1.05 var(--disp); font-variant-numeric: tabular-nums; }
+.tile i { font: 500 12px/1 var(--text); font-style: normal; color: var(--dim); margin-left: 3px; }
+.tile .bar { height: 3px; background: rgba(255, 255, 255, .12); margin-top: 4px; border-radius: 2px; overflow: hidden; }
+.tile .bar u { display: block; height: 100%; width: 0; background: var(--fg); }
+.tile.warn b { color: var(--yel); } .tile.bad b { color: var(--red); } .tile.bad .bar u { background: var(--red); }
+#lamps { grid-column: 1 / -1; display: flex; gap: 6px; }
+#lamps span { flex: 1; text-align: center; font: 600 11.5px/1 var(--disp); letter-spacing: .04em; text-transform: uppercase; padding: 6px 2px; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); color: #6f7780; }
+#lamps span.on { color: #0b0c0e; background: var(--fg); border-color: transparent; }
+#iBlue.on { background: var(--blue); color: #fff; } #iHorn.on { background: var(--yel); } #iPump.on { background: var(--green); } #iHyd.on { background: var(--blue); color: #fff; }
+#funk { position: absolute; left: calc(12px + var(--sl)); bottom: 14px; display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+#stat { width: 62px; background: #0a0b0d; border: 1px solid var(--line); border-radius: 5px; text-align: center; padding: 5px 0 6px; }
+#stat small { display: block; font: 600 10.5px/1 var(--disp); letter-spacing: .12em; color: var(--dim); }
+#statN { font: 700 40px/1 var(--disp); color: var(--yel); }
+#log { width: min(330px, 52vw); font-size: 13.5px; line-height: 1.3; }
+#log div { background: var(--panel); border-left: 3px solid var(--yel); padding: 4px 9px; margin-top: 4px; border-radius: 0 4px 4px 0; }
+#log div b { font: 600 12px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: block; }
+#log div.old { opacity: .55; }
+#map { position: absolute; right: calc(12px + var(--sr)); bottom: 14px; width: 164px; height: 164px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); pointer-events: none; }
+#seat { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); text-align: center; pointer-events: none; max-width: max(380px, calc(100vw - 640px)); }
+#seatT { display: inline-block; font: 700 15px/1 var(--disp); letter-spacing: .12em; text-transform: uppercase; background: var(--yel); color: #111; padding: 4px 10px; border-radius: 3px; }
+#hint { margin-top: 5px; font-size: 12.5px; color: #dfe3e7; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+#hint kbd { font: 600 11.5px/1 var(--text); background: rgba(0, 0, 0, .6); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; margin: 0 2px 0 7px; }
+#toast { position: absolute; left: 50%; top: 21%; transform: translate(-50%, -8px); max-width: min(560px, 90vw); text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 9px 16px; font-size: 16px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); } #toast.bad { border-color: var(--red); background: rgba(70, 12, 16, .92); } #toast.good { border-color: var(--green); }
+#top { display: flex; gap: 6px; }
+#top button, #btns button { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; height: 36px; min-width: 44px; padding: 0 10px; font: 600 13px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; }
+#top button.on, #btns button.on { background: var(--fg); color: #111; }
+/* Bedienung auf dem Bildschirm */
+.touchonly { display: none; }
+body.touch .touchonly { display: block; } body.touch #seat { display: none; } body.touch #funk { bottom: 176px; } body.touch #map { bottom: 196px; width: 120px; height: 120px; }
+.stick { position: absolute; bottom: 26px; width: 130px; height: 130px; border-radius: 50%; background: rgba(15, 17, 21, .5); border: 1px solid var(--line); }
+.stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(238, 240, 242, .85); }
+#joyL { left: calc(18px + var(--sl)); } #joyR { right: calc(18px + var(--sr)); }
+#btns { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: none; flex-wrap: wrap; gap: 6px; justify-content: center; width: min(430px, calc(100vw - 330px)); }
+body.touch #btns { display: flex; }
+#btns button { height: 42px; flex: 1 0 56px; min-width: 0; padding: 0 4px; font-size: 12.5px; letter-spacing: .03em; box-sizing: border-box; }
+#btns { box-sizing: border-box; }
+#bWater { background: var(--blue) !important; color: #fff; flex-basis: 100% !important; }
+@media (max-width: 860px) { #cluster { grid-template-columns: repeat(3, 76px); } .tile b { font-size: 22px; } #job { width: min(330px, calc(100vw - 280px)); } #jobX { font-size: 13px; } #seat { max-width: 44vw; } }
+@media (max-width: 620px) { #job { width: calc(100vw - 24px); } #map { display: none; } #btns { width: calc(100vw - 16px); bottom: 170px; } #funk { bottom: 268px !important; } #log { width: 46vw; } }
+
+@media (max-height: 500px) {
+  #cluster { grid-template-columns: repeat(6, 62px); gap: 4px; top: 8px; } .tile { padding: 4px 6px 5px; } .tile b { font-size: 19px; } .tile small { font-size: 9.5px; letter-spacing: 0; } .tile i { font-size: 9px; margin-left: 1px; } #lamps { display: none; }
+  #left { top: 8px; } #job { width: min(300px, calc(100vw - 430px)); } #job .in { padding: 6px 10px 8px; } #jobT { font-size: 18px; } #jobX { font-size: 12.5px; min-height: 0; } #jobTime { top: 11px; right: 10px; font-size: 15px; }
+  #map, body.touch #map { top: 62px; bottom: auto; width: 100px; height: 100px; } #log { display: none; } body.touch #funk { bottom: 168px; } #toast { top: 34%; font-size: 14px; padding: 6px 12px; }
+  .stick { width: 120px; height: 120px; bottom: 18px; } #btns { bottom: 10px; } #btns button { height: 38px; flex-basis: 58px; }
+}
+@media (max-width: 620px) and (min-height: 501px) { #cluster { grid-template-columns: repeat(3, 70px); top: auto; bottom: 276px; right: calc(8px + var(--sr)); } #lamps { display: none; } .tile b { font-size: 20px; } .tile small { font-size: 10px; letter-spacing: 0; } #toast { top: 30%; } }
+
+/* ---------- Fenster ---------- */
+.veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 11, .6); backdrop-filter: blur(4px); padding: 16px max(16px, var(--sr)) 16px max(16px, var(--sl)); z-index: 5; }
+.card { width: min(480px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+.card .in { padding: 16px 22px 20px; }
+.card h1, .card h2 { font: 700 34px/1 var(--disp); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; text-wrap: balance; }
+.card p { margin: 6px 0 0; color: #cfd4d9; } .card .dim { color: var(--dim); font-size: 13.5px; }
+.row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.btn { flex: 1; min-width: 120px; height: 46px; border-radius: 5px; border: 1px solid var(--line); background: #23272e; font: 700 17px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; }
+.btn.go { background: var(--red); border-color: transparent; color: #fff; } .btn:hover { filter: brightness(1.15); }
+#menu { justify-content: flex-start; background: linear-gradient(90deg, rgba(8, 9, 11, .9) 0, rgba(8, 9, 11, .55) 480px, rgba(8, 9, 11, 0) 760px); backdrop-filter: none; }
+#menu .card { width: min(450px, 100%); background: rgba(20, 22, 27, .92); }
+#menu h1 { font-size: 44px; } #menu h1 span { color: var(--red); }
+.sub { font: 600 13px/1 var(--disp); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+#jobs { display: grid; gap: 5px; margin-top: 14px; }
+#jobs button { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 4px 8px; text-align: left; background: #1d2026; border: 1px solid var(--line); border-radius: 5px; padding: 8px 11px; }
+#jobs button.sel { border-color: var(--yel); background: #262a1c; }
+#jobs .no { font: 700 24px/1 var(--disp); color: var(--dim); grid-row: 1 / 3; } #jobs .sel .no { color: var(--yel); }
+#jobs .nm { font: 700 18px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .04em; }
+#jobs .ds { grid-column: 2; font-size: 13px; color: var(--dim); }
+#jobs .st { grid-row: 1 / 3; grid-column: 3; text-align: right; font-size: 15px; color: #4b525a; white-space: nowrap; } #jobs .st b { color: var(--yel); font-weight: 400; } #jobs .st small { display: block; font-size: 11.5px; color: var(--dim); }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.opts label { font: 600 11.5px/1 var(--disp); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); display: grid; gap: 4px; }
+.opts select { height: 36px; background: #1d2026; color: var(--fg); border: 1px solid var(--line); border-radius: 5px; font: 500 14px var(--text); padding: 0 8px; }
+#alarm .card { width: min(430px, 100%); border-color: var(--red); }
+#alarm .hd { background: var(--red); color: #fff; padding: 8px 22px; font: 700 15px/1 var(--disp); letter-spacing: .16em; text-transform: uppercase; display: flex; justify-content: space-between; }
+#alarm dl { display: grid; grid-template-columns: 96px 1fr; gap: 5px 10px; margin: 12px 0 0; }
+#alarm dt { font: 600 12px/1.5 var(--disp); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); } #alarm dd { margin: 0; font-weight: 600; }
+#resStars { font-size: 40px; letter-spacing: 6px; color: #3d434b; line-height: 1.1; } #resStars b { color: var(--yel); font-weight: 400; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; } td { padding: 5px 0; border-top: 1px solid var(--line); } td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+#helpT td:first-child { white-space: nowrap; padding-right: 12px; color: var(--yel); font: 600 14px/1.3 var(--disp); letter-spacing: .05em; } #helpT td:last-child { text-align: left; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="3D-Ansicht des Feuerwehr-Simulators"></canvas>
+<div id="boot"><b>Feuerwehr-Simulator</b><span id="bootT">Die Stadt wird aufgebaut …</span></div>
+<div id="err" hidden></div>
+
+<div id="hud" hidden>
+  <div id="left"><div id="job"><div class="stripe"></div><div class="in"><div id="jobT"></div><div id="jobTime"></div><div id="jobX"></div><div class="bar"><div id="jobB"></div></div></div></div>
+  <div id="top"><button id="bPause" aria-label="Pause">II</button><button id="bCam">Kamera</button><button id="bSnd" class="on">Ton</button></div></div>
+  <div id="cluster">
+    <div class="tile"><small>Tempo</small><b id="cSpd">0</b><i>km/h</i></div>
+    <div class="tile"><small>Drehzahl</small><b id="cRpm">650</b><div class="bar"><u id="cRpmB"></u></div></div>
+    <div class="tile"><small>Zeit</small><b id="cTime">0:00</b></div>
+    <div class="tile" id="tTank"><small>Tank</small><b id="cTank">2000</b><i>l</i><div class="bar"><u id="cTankB"></u></div></div>
+    <div class="tile"><small>Druck</small><b id="cBar">0,0</b><i>bar</i></div>
+    <div class="tile"><small>Durchfluss</small><b id="cFlow">0</b><i>l/min</i></div>
+    <div id="lamps"><span id="iBlue">Blau</span><span id="iHorn">Horn</span><span id="iPump">Pumpe</span><span id="iHyd">Hydrant</span><span id="iMode">Voll</span></div>
+  </div>
+  <div id="funk"><div id="stat"><small>STATUS</small><div id="statN">2</div></div><div id="log"></div></div>
+  <canvas id="map" width="328" height="328"></canvas>
+  <div id="seat"><span id="seatT">Fahrer</span><div id="hint"></div></div>
+  <div id="toast"></div>
+  <div class="stick touchonly" id="joyL"><i></i></div><div class="stick touchonly" id="joyR"><i></i></div>
+  <div id="btns">
+    <button data-act="blue">Blau</button><button data-act="siren">Horn</button><button data-act="pump">Pumpe</button><button data-act="seat">Platz</button>
+    <button data-act="hydrant" id="bHyd">Hydrant</button><button data-act="jacks" id="bJack">Stützen</button><button data-act="mode">Strahl</button><button data-act="radio">Funk</button><button data-act="ignite" id="bIgn">Feuer</button>
+    <button id="bExtM">Leiter −</button><button id="bExtP">Leiter +</button><button id="bWater">Wasser</button>
+  </div>
+</div>
+
+<div class="veil" id="menu" hidden>
+  <div class="card"><div class="stripe"></div><div class="in">
+    <div class="sub">Feuerwehr Auenbrück · Wache 1</div>
+    <h1>Feuerwehr-<span>Simulator</span></h1>
+    <div id="jobs"></div>
+    <div class="opts">
+      <label>Fahrzeug (freie Fahrt)<select id="oVeh"><option value="lf">Löschfahrzeug</option><option value="dl">Drehleiter</option></select></label>
+      <label>Licht<select id="oSky"><option value="auto">Wie im Einsatz</option><option value="tag">Tag</option><option value="abend">Abend</option><option value="wolkig">Regenwetter</option><option value="nacht">Nacht</option></select></label>
+      <label>Grafik<select id="oQ"><option value="auto">Auto</option><option value="0">Sparsam</option><option value="1">Mittel</option><option value="2">Hoch</option></select></label>
+      <label>Ton<select id="oSnd"><option value="1">An</option><option value="0">Aus</option></select></label>
+    </div>
+    <div class="row"><button class="btn go" id="mStart">Einsatz starten</button><button class="btn" id="mHelp">Steuerung</button></div>
+  </div></div>
+</div>
+
+<div class="veil" id="alarm" hidden>
+  <div class="card"><div class="hd"><span>Einsatzalarm</span><span id="alTime"></span></div><div class="in">
+    <h2 id="alStich"></h2>
+    <dl><dt>Adresse</dt><dd id="alAdr"></dd><dt>Fahrzeug</dt><dd id="alVeh"></dd><dt>Meldung</dt><dd id="alMsg" style="font-weight:400"></dd></dl>
+    <div class="row"><button class="btn go" id="alGo">Einsatz übernehmen</button></div>
+    <p class="dim">Taste T oder Enter. Dann öffnet das Tor.</p>
+  </div></div>
+</div>
+
+<div class="veil" id="pause" hidden>
+  <div class="card"><div class="stripe"></div><div class="in"><h2>Pause</h2><p id="pauseX"></p>
+    <div class="row"><button class="btn go" id="pGo">Weiter</button><button class="btn" id="pHelp">Steuerung</button></div>
+    <div class="row"><button class="btn" id="pRestart">Neu starten</button><button class="btn" id="pMenu">Zum Menü</button></div>
+  </div></div>
+</div>
+
+<div class="veil" id="result" hidden>
+  <div class="card"><div class="stripe"></div><div class="in"><div class="sub" id="resS"></div><h2 id="resT">Einsatz beendet</h2><div id="resStars"></div><p id="resX"></p><table id="resRows"></table>
+    <div class="row"><button class="btn go" id="rNext">Nächster Einsatz</button><button class="btn" id="rAgain">Noch einmal</button><button class="btn" id="rMenu">Menü</button></div>
+  </div></div>
+</div>
+
+<div class="veil" id="help" hidden>
+  <div class="card"><div class="stripe"></div><div class="in"><h2>Steuerung</h2>
+    <table id="helpT">
+      <tr><td>W / S oder ↑ / ↓</td><td>Gas und Bremse. Im Stand fährt S rückwärts.</td></tr>
+      <tr><td>A / D oder ← / →</td><td>Lenken</td></tr>
+      <tr><td>B · H · L</td><td>Blaulicht · Martinshorn · Licht</td></tr>
+      <tr><td>T oder Enter</td><td>Funk: Einsatz übernehmen, Rückmeldung geben</td></tr>
+      <tr><td>P · Komma / Punkt</td><td>Pumpe an/aus · Druck senken / erhöhen</td></tr>
+      <tr><td>E</td><td>Platz wechseln: Fahrer → Strahlrohr → Dachwerfer (Drehleiter: Fahrer → Korb)</td></tr>
+      <tr><td>Leertaste · V</td><td>Wasser (halten) · Vollstrahl / Sprühstrahl</td></tr>
+      <tr><td>X</td><td>Hydrant anschließen oder abkuppeln (bis 40 m)</td></tr>
+      <tr><td>Am Strahlrohr</td><td>W A S D laufen, Pfeiltasten oder Maus zielen</td></tr>
+      <tr><td>Drehleiter</td><td>O Stützen · A / D drehen · W / S aufrichten und neigen · R / F aus- und einfahren · Pfeiltasten: Wenderohr</td></tr>
+      <tr><td>C · M · Esc</td><td>Kamera · Ton · Pause</td></tr>
+      <tr><td>Maus</td><td>Ziehen: umsehen oder zielen. Rad: näher / weiter.</td></tr>
+      <tr><td>Gamepad</td><td>Linker Hebel lenken, RT / LT Gas und Bremse, rechter Hebel zielen, A Wasser, X Blaulicht, B Platz, Y Kamera, Steuerkreuz: Horn, Pumpe, Hydrant, Stützen</td></tr>
+    </table>
+    <div class="row"><button class="btn go" id="hOk">Verstanden</button></div>
+  </div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/post.js"></script>
+<script src="js/city.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/fire.js"></script>
+<script src="js/water.js"></script>
+<script src="js/model.js"></script>
+<script src="js/vehicle.js"></script>
+<script src="js/traffic.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/main.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>
