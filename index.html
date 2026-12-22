@@ -9,6 +9,15 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <title>Feuerwehr-Simulator</title>
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:title" content="Feuerwehr-Simulator">
+<meta property="og:description" content="Feuerwehr-Simulator in 3D: mit Löschfahrzeug oder Drehleiter durch den Stadtverkehr zum Brand fahren, löschen und Menschen retten.">
+<meta property="og:url" content="https://feuerwehrsimulator.kompassapps.de/">
+<meta property="og:image" content="https://feuerwehrsimulator.kompassapps.de/vorschau.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0e1013">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -218,7 +227,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; } td { padding
   </div></div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
 <script src="js/util.js"></script>
 <script src="js/gfx.js"></script>
 <script src="js/post.js"></script>
@@ -237,5 +246,6 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; } td { padding
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
 </script>
+<style id="schmal">@media(max-width:420px){#menu h1{font-size:33px}}#menu{padding-top:44px!important}</style>
 </body>
 </html>
