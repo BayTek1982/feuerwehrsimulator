@@ -54,11 +54,12 @@
 
   // ---------- Flächen ----------
   const grit = (u, v) => { const w = worley(u, v, 90, 3); return U.smooth(0.6, 0.1, w[0]) * (0.4 + 0.6 * w[1]); };
-  G.tAsphalt = lazy('asph', () => dataTex(512, (u, v, o) => {
-    const g = grit(u, v), f = tfbm(u, v, 6, 5, 4), k = 0.085 + g * 0.075 + (f - 0.5) * 0.07 + (tn(u * 256, v * 256, 256) - 0.5) * 0.035;
-    o[0] = k * 1.02; o[1] = k * 1.01; o[2] = k * 1.04;
+  const chip = (u, v) => { const w = worley(u, v, 150, 3); return [U.smooth(0.55, 0.12, w[0]), w[1]]; };
+  G.tAsphalt = lazy('asph', () => dataTex(1024, (u, v, o) => {
+    const c = chip(u, v), f = tfbm(u, v, 5, 5, 4), k = 0.24 + c[0] * (0.02 + 0.13 * c[1]) + (f - 0.5) * 0.09 + (tn(u * 512, v * 512, 512) - 0.5) * 0.09;
+    o[0] = k * 1.02; o[1] = k * 1.005; o[2] = k * 1.0;
   }, true));
-  G.tAsphaltN = lazy('asphN', () => normalTex(512, (u, v) => grit(u, v) * 0.8 + tn(u * 256, v * 256, 256) * 0.25, 1.6));
+  G.tAsphaltN = lazy('asphN', () => normalTex(1024, (u, v) => { const c = chip(u, v); return c[0] * (0.3 + 0.7 * c[1]) * 0.35 + tn(u * 512, v * 512, 512) * 0.25; }, 1.1));
   // Gehweg: Betonplatten 40 cm mit Fugen
   G.tPave = lazy('pave', () => dataTex(512, (u, v, o) => {
     const n = 8, cx = u * n, cy = v * n + (Math.floor(cx) % 2) * 0.5, fx = cx - Math.floor(cx), fy = cy - Math.floor(cy), id = U.hash2(Math.floor(cx), Math.floor(cy) % n);
@@ -140,10 +141,10 @@
   G.tFacade = (k) => TX['fac' + k] || (TX['fac' + k] = facade(k));
   // Erdgeschoss: Läden und Haustüren, 4 Zellen nebeneinander (je 6 m breit, 3,6 m hoch)
   G.tShops = lazy('shops', () => {
-    const W = 1024, H = 256, [c, g] = U.canvas(W, H), [ce, ge] = U.canvas(W, H), r = U.rng(41);
+    const W = 2048, H = 256, [c, g] = U.canvas(W, H), [ce, ge] = U.canvas(W, H), r = U.rng(41);
     g.fillStyle = '#8f8a84'; g.fillRect(0, 0, W, H); grain(g, W, H, r, 4000, 0.06); ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-    const sign = ['#27455e', '#6b2a22', '#2d5a3a', '#4a4038'], names = ['BÄCKEREI', 'KIOSK', 'APOTHEKE', 'CAFÉ'];
-    for (let i = 0; i < 4; i++) {
+    const sign = ['#27455e', '#6b2a22', '#2d5a3a', '#4a4038', '#5b6b3a', '#30323a', '#7a5a22', '#4b2f52'], names = ['BÄCKEREI', 'KIOSK', 'APOTHEKE', 'CAFÉ', 'BLUMEN', 'FRISEUR', 'PIZZERIA', 'BÜCHER'];
+    for (let i = 0; i < 8; i++) {
       const x = i * 256;
       g.fillStyle = sign[i]; g.fillRect(x + 8, 22, 240, 40); g.fillStyle = '#f2efe6'; g.font = '700 26px Arial'; g.textAlign = 'center'; g.fillText(names[i], x + 128, 51);
       ge.fillStyle = 'rgba(255,240,210,.12)'; ge.fillRect(x + 8, 22, 240, 40);
@@ -172,6 +173,8 @@
     for (let y = 0; y < 256; y += 16) { const gr = g.createLinearGradient(0, y, 0, y + 16); gr.addColorStop(0, '#e9ebee'); gr.addColorStop(0.7, '#b9bdc2'); gr.addColorStop(0.9, '#6a6e74'); gr.addColorStop(1, '#d0d3d6'); g.fillStyle = gr; g.fillRect(0, y, 64, 16); }
     return U.tex(c, { repeat: true });
   });
+  G.tBrick = lazy('brick', () => { const [c, g] = U.canvas(512, 512), r = U.rng(8); g.fillStyle = '#b8b2ac'; g.fillRect(0, 0, 512, 512); for (let y = 0; y < 512; y += 8) for (let x = -16; x < 512; x += 32) { const k = 0.62 + r() * 0.3; g.fillStyle = 'rgb(' + (255 * k | 0) + ',' + (250 * k | 0) + ',' + (246 * k | 0) + ')'; g.fillRect(x + ((y / 8) % 2) * 16 + 1, y + 1, 30, 6); } grain(g, 512, 512, r, 3000, 0.07); return U.tex(c, { repeat: true }); });
+  G.tTiles = lazy('tiles', () => { const [c, g] = U.canvas(512, 512), r = U.rng(6); g.fillStyle = '#3a2018'; g.fillRect(0, 0, 512, 512); for (let y = 0; y < 512; y += 32) for (let x = 0; x < 512; x += 26) { const k = 0.6 + r() * 0.4, gr = g.createLinearGradient(x, 0, x + 26, 0); gr.addColorStop(0, 'rgb(' + (120 * k | 0) + ',' + (112 * k | 0) + ',' + (108 * k | 0) + ')'); gr.addColorStop(0.4, 'rgb(' + (235 * k | 0) + ',' + (222 * k | 0) + ',' + (214 * k | 0) + ')'); gr.addColorStop(1, 'rgb(' + (105 * k | 0) + ',' + (98 * k | 0) + ',' + (94 * k | 0) + ')'); g.fillStyle = gr; g.fillRect(x, y, 25, 30); } return U.tex(c, { repeat: true }); });
   G.tRoof = lazy('roof', () => dataTex(256, (u, v, o) => { const w = worley(u, v, 40, 2), k = 0.16 + U.smooth(0.6, 0.2, w[0]) * 0.1 * w[1] + (tfbm(u, v, 4, 4, 8) - 0.5) * 0.1; o[0] = k * 1.05; o[1] = k; o[2] = k * 0.96; }, true));
 
   // ---------- Bilder mit durchsichtigen Stellen ----------
@@ -209,8 +212,13 @@
     return cut(c);
   });
   G.tLeaf = lazy('leaf', () => {
-    const [c, g] = U.canvas(256, 256), r = U.rng(53);
-    leafBlobs(g, r, [[128, 128, 70], [80, 110, 50], [176, 114, 50], [120, 70, 46], [150, 180, 50], [86, 170, 44], [190, 160, 36], [60, 140, 30]], 7000, 92, 42, 5, 22, 2.6, 128);
+    const [c, g] = U.canvas(256, 256), r = U.rng(53); g.lineCap = 'round';
+    g.strokeStyle = '#3a3020'; for (let i = 0; i < 9; i++) { const a = r() * 6.28, l = 60 + r() * 50; g.lineWidth = 2.2; g.beginPath(); g.moveTo(128, 128); g.quadraticCurveTo(128 + Math.cos(a + 0.4) * l * 0.5, 128 + Math.sin(a + 0.4) * l * 0.5, 128 + Math.cos(a) * l, 128 + Math.sin(a) * l); g.stroke(); }
+    for (let i = 0; i < 230; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()) * 112, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, t = r() * 6.28, w = 5 + r() * 4, l = 9 + r() * 7, L = 20 + r() * 20;
+      g.save(); g.translate(x, y); g.rotate(t); g.fillStyle = 'hsl(' + (76 + r() * 24 | 0) + ',' + (30 + r() * 16 | 0) + '%,' + (L | 0) + '%)';
+      g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); g.strokeStyle = 'rgba(210,225,150,.25)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); g.restore();
+    }
     return cut(c);
   });
   G.label = function (w, h, draw, alpha) {
@@ -236,8 +244,9 @@
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uWet; uniform sampler2D tWN;')
         .replace('#include <map_fragment>', '#include <map_fragment>\n  vec3 wn = texture2D(tWN, vWP.xz * 0.013).rgb; float big = texture2D(tWN, vWP.xz * 0.0031 + 0.37).g; diffuseColor.rgb *= 0.78 + 0.5 * big;\n  float wetK = clamp(uWet * ' + amount.toFixed(2) + ' * smoothstep(0.32, 0.6, wn.r + (big - 0.5) * 0.5 + uWet * 0.25), 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.45 * wetK;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.16, wetK);')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, normalize(vNormal), wetK * 0.85));');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.2, wetK);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, normalize(vNormal), wetK * 0.8));')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { vec3 ds = reflectedLight.directSpecular; float m = max(ds.r, max(ds.g, ds.b)); reflectedLight.directSpecular = ds / (1.0 + m * 1.6); }');
     };
     return mat;
   }
@@ -254,9 +263,17 @@
     M.carGlass = new THREE.MeshStandardMaterial({ color: U.col(0x10161c), roughness: 0.08, metalness: 0.2, envMapIntensity: 1.5 });
     M.concrete = std({ map: G.tConcrete(), roughness: 0.94, metalness: 0 });
     M.plain = std({ map: G.tPlaster(), roughness: 0.93, metalness: 0 });
+    M.brick = std({ map: G.tBrick(), roughness: 0.92, metalness: 0 });
+    M.tiles = std({ map: G.tTiles(), roughness: 0.85, metalness: 0 });
     M.rubber = new THREE.MeshStandardMaterial({ color: U.col(0x17181a), roughness: 0.9 });
+    for (const k of ['paint', 'matte']) M[k].onBeforeCompile = (sh) => {
+      sh.uniforms.tDN = { value: G.tNoise() };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; uniform sampler2D tDN;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  { float dn = texture2D(tDN, vec2(vDW.x + vDW.z, vDW.y) * 0.45).r + texture2D(tDN, vec2(vDW.x - vDW.z, vDW.y * 1.4) * 1.9).g * 0.6; float du = clamp(smoothstep(1.7, 0.25, vDW.y) * (dn * 1.25 - 0.38), 0.0, 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.15, 0.125), du); roughnessFactor = mix(roughnessFactor, 0.95, du); }');
+    };
     const rp = [1, 1];
-    M.road = wet(new THREE.MeshStandardMaterial({ map: G.tAsphalt(), normalMap: G.tAsphaltN(), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.92, metalness: 0 }), 1); void rp;
+    M.road = wet(new THREE.MeshStandardMaterial({ map: G.tAsphalt(), normalMap: G.tAsphaltN(), normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.94, metalness: 0 }), 1); void rp;
     M.pave = wet(new THREE.MeshStandardMaterial({ map: G.tPave(), roughness: 0.9, metalness: 0, vertexColors: true }), 0.75);
     M.grass = new THREE.MeshStandardMaterial({ map: G.tGrass(), roughness: 1, metalness: 0 });
     M.roof = new THREE.MeshStandardMaterial({ map: G.tRoof(), roughness: 0.95, vertexColors: true });
@@ -295,10 +312,10 @@
     '}'].join('\n');
   const v3 = (a, s) => new THREE.Vector3(a[0], a[1], a[2]).multiplyScalar(s == null ? 1 : s);
   G.SKIES = {
-    tag: { name: 'Tag', el: 48, az: 38, sunI: 3.4, sunC: [1, 0.955, 0.88], zen: [0.08, 0.22, 0.62], hor: [0.4, 0.58, 0.84], lit: [1.7, 1.68, 1.64], dark: [0.42, 0.48, 0.6], cover: 0.48, fog: 0.0011, exp: 0.5, hemi: 0.25, night: 0, wet: 0 },
-    abend: { name: 'Abend', el: 9, az: 292, sunI: 2.6, sunC: [1, 0.58, 0.28], zen: [0.1, 0.18, 0.42], hor: [0.9, 0.56, 0.33], lit: [1.8, 1.05, 0.56], dark: [0.28, 0.26, 0.36], cover: 0.5, fog: 0.0016, exp: 0.62, hemi: 0.3, night: 0.45, wet: 0 },
-    wolkig: { name: 'Regenwetter', el: 50, az: 30, sunI: 0.5, sunC: [1, 0.98, 0.95], zen: [0.5, 0.56, 0.64], hor: [0.68, 0.72, 0.77], lit: [1.05, 1.06, 1.08], dark: [0.5, 0.53, 0.58], cover: 0.97, fog: 0.0028, exp: 0.66, hemi: 0.5, night: 0, wet: 0.8 },
-    nacht: { name: 'Nacht', el: 34, az: 330, sunI: 0.16, sunC: [0.62, 0.74, 1], zen: [0.004, 0.007, 0.018], hor: [0.035, 0.03, 0.034], lit: [0.07, 0.075, 0.1], dark: [0.012, 0.014, 0.022], cover: 0.42, fog: 0.0022, exp: 1.05, hemi: 0.1, night: 1, wet: 0.7, stars: 1.4, disc: 0.99982 },
+    tag: { name: 'Tag', el: 48, az: 38, sunI: 3.4, sunC: [1, 0.955, 0.88], zen: [0.08, 0.22, 0.62], hor: [0.4, 0.58, 0.84], lit: [1.7, 1.68, 1.64], dark: [0.42, 0.48, 0.6], cover: 0.48, fog: 0.0011, exp: 0.47, hemi: 1.25, night: 0, wet: 0 },
+    abend: { name: 'Abend', el: 9, az: 292, sunI: 2.6, sunC: [1, 0.58, 0.28], zen: [0.1, 0.18, 0.42], hor: [0.9, 0.56, 0.33], lit: [1.8, 1.05, 0.56], dark: [0.28, 0.26, 0.36], cover: 0.5, fog: 0.0016, exp: 0.62, hemi: 0.85, night: 0.45, wet: 0 },
+    wolkig: { name: 'Regenwetter', el: 50, az: 30, sunI: 0.5, sunC: [1, 0.98, 0.95], zen: [0.5, 0.56, 0.64], hor: [0.68, 0.72, 0.77], lit: [1.05, 1.06, 1.08], dark: [0.5, 0.53, 0.58], cover: 0.97, fog: 0.0028, exp: 0.66, hemi: 0.75, night: 0, wet: 0.8 },
+    nacht: { name: 'Nacht', el: 34, az: 330, sunI: 0.16, sunC: [0.62, 0.74, 1], zen: [0.004, 0.007, 0.018], hor: [0.035, 0.03, 0.034], lit: [0.07, 0.075, 0.1], dark: [0.012, 0.014, 0.022], cover: 0.42, fog: 0.0022, exp: 1.05, hemi: 0.3, night: 1, wet: 0.7, stars: 1.4, disc: 0.99982 },
   };
   G.createSky = function () {
     const un = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3() }, uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uGnd: { value: new THREE.Vector3() },

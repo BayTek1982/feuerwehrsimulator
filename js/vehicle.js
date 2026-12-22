@@ -52,9 +52,9 @@
       V.thr = thr;
       const bp0 = V.bp; V.bp += U.clamp(brk - V.bp, -5 * dt, 3.2 * dt);
       if (bp0 > 0.45 && V.bp <= 0.45 && brk < 0.2 && V.onHiss) V.onHiss();
-      const sp = Math.abs(V.v), aMax = V.dir > 0 ? 1.85 : 1.2, vMax = V.dir > 0 ? 99 : 5.5;
-      let a = sp < vMax ? thr * Math.min(aMax, 215000 / (16000 * Math.max(sp, 1.5))) * V.dir : 0;
-      const res = 0.1 + 0.0011 * sp * sp + V.bp * 6.2 + (thr < 0.02 && sp < 3 ? 0.25 : 0);
+      const sp = Math.abs(V.v), aMax = V.dir > 0 ? 1.85 : 1.2, vMax = V.dir > 0 ? 27.8 : 5.5;
+      let a = sp < vMax ? thr * Math.min(aMax, 262000 / (16000 * Math.max(sp, 1.5))) * V.dir : 0;
+      const res = 0.1 + 0.00062 * sp * sp + V.bp * 6.2 + (thr < 0.02 && sp < 3 ? 0.25 : 0);
       let nv = V.v + a * dt; const dv = res * dt; nv = Math.abs(nv) <= dv && thr < 0.02 ? 0 : nv - Math.sign(nv || V.v) * Math.min(dv, Math.abs(nv) + (thr > 0 ? 0 : 0));
       if (thr < 0.02 && nv * V.v < 0) nv = 0;
       V.acc = (nv - V.v) / Math.max(dt, 1e-4); V.v = nv;
@@ -116,8 +116,8 @@
       // Blaulicht
       V.blueT = (V.blueT + dt) % 0.5; const t = V.blueT, fa = V.blue && (t < 0.05 || (t > 0.1 && t < 0.15)), fb = V.blue && ((t > 0.25 && t < 0.3) || (t > 0.35 && t < 0.4));
       M.blueA.color.copy(fa ? ON : OFF); M.blueB.color.copy(fb ? ON : OFF);
-      const night = FW.Gfx.u.uNight.value, bi = 1.3 + night * 1.2; bl[0].intensity = fa ? bi : fb ? bi * 0.5 : 0; bl[1].intensity = fb ? bi : fa ? bi * 0.5 : 0;
-      head.intensity = V.lights ? 1.1 + night * 1.6 : 0; M.lamp.emissiveIntensity = V.lights ? 4 : 0.2; M.tail.emissiveIntensity = (V.lights ? 1.2 : 0.3) + (V.bp > 0.1 ? 3 : 0);
+      const night = FW.Gfx.u.uNight.value, bi = 1.3 + night * 0.9; bl[0].intensity = fa ? bi : fb ? bi * 0.5 : 0; bl[1].intensity = fb ? bi : fa ? bi * 0.5 : 0;
+      head.intensity = V.lights ? 1.1 + night * 0.7 : 0; M.lamp.emissiveIntensity = V.lights ? 4 : 0.2; M.tail.emissiveIntensity = (V.lights ? 1.2 : 0.3) + (V.bp > 0.1 ? 3 : 0);
       sync(dt);
     };
     function ladPen(boxes) {

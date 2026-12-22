@@ -100,6 +100,20 @@
       nacht: { name: NX[2] + ' 31', b: nB, pos: [nB.x0, (nB.z0 + nB.z1) / 2], n: [-1, 0], park: [-110, (nB.z0 + nB.z1) / 2] },
     };
 
+    // Markt mit Ständen und Brunnen, geparkte Autos am Straßenrand (halb auf dem Gehweg)
+    C.stalls = []; C.benches = []; C.fountain = [-55, 0]; C.parked = []; const r2 = U.rng(99), box = (x, z, a, b, h, kind) => C.boxes.push({ x0: x - a, x1: x + a, z0: z - b, z1: z + b, h, kind });
+    C.trees = C.trees.filter((t) => !(t[0] > -103 && t[0] < -7 && t[1] > -48 && t[1] < 48 && Math.hypot(t[0] + 55, t[1]) < 30));
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283 + 0.3, x = -55 + Math.cos(a) * 20, z = Math.sin(a) * 20; C.stalls.push([x, z, k]); box(x, z, 1.4, 1.4, 2.4, 'stall'); }
+    box(-55, 0, 3.4, 3.4, 0.7, 'stall');
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283, x = -55 + Math.cos(a) * 8, z = Math.sin(a) * 8; C.benches.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]); }
+    for (const B of C.blocks) if (B.park) for (let k = 0; k < 6; k++) C.benches.push([U.lerp(B.x0 + 8, B.x1 - 8, (k + 0.5) / 6), (B.z0 + B.z1) / 2 + (k % 2 ? 2.2 : -2.2), k % 2 ? Math.PI : 0]);
+    const free = (x, z) => { for (const l of C.lamps) if (Math.abs(l[0] - x) < 3.2 && Math.abs(l[1] - z) < 3.2) return false; for (const t of C.trees) if (Math.abs(t[0] - x) < 3.1 && Math.abs(t[1] - z) < 3.1) return false; for (const h of C.hyd) if (Math.hypot(h[0] - x, h[1] - z) < 5) return false; for (const k in C.sites) { const q = C.sites[k]; if (Math.hypot(q.park[0] - x, q.park[1] - z) < 42) return false; } return !(x > -210 && x < -115 && Math.abs(z + 55) < 9); };
+    const park = (x, z, yaw, ax) => { if (C.parked.length > 95 || !free(x, z)) return; const st = r2() < 0.5 ? 0 : r2() < 0.75 ? 1 : 2; C.parked.push({ x, z, yaw, style: st, color: (r2() * 12) | 0 }); box(x, z, ax ? 2.3 : 0.92, ax ? 0.92 : 2.3, 1.5, 'car'); };
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) for (let x = XS[i] + 23; x < XS[i + 1] - 22; x += 6.1) if (r2() < 0.32) park(x, ZS[j] + s * 5.0, s > 0 ? Math.PI / 2 : -Math.PI / 2, true);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) for (const s of [-1, 1]) for (let z = ZS[j] + 23; z < ZS[j + 1] - 22; z += 6.1) if (r2() < 0.32) park(XS[i] + s * 5.0, z, s > 0 ? Math.PI : 0, false);
+    for (let k = 0; k < 6; k++) { C.parked.push({ x: -124.5, z: -138 + k * 2.9, yaw: -Math.PI / 2, style: k % 3 === 2 ? 1 : k % 2, color: k * 5 + 1 }); box(-124.5, -138 + k * 2.9, 2.3, 0.92, 1.5, 'car'); }
+    box(-164, -138, 3.1, 1.3, 5.2, 'wall');
+
     // ---------- Abfragen ----------
     const CELL = 40, grid = new Map(), key = (a, b) => a * 1000 + b;
     for (const b of C.boxes) for (let a = Math.floor(b.x0 / CELL); a <= Math.floor(b.x1 / CELL); a++) for (let c = Math.floor(b.z0 / CELL); c <= Math.floor(b.z1 / CELL); c++) { const k = key(a, c); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(b); }

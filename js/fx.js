@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const FW = window.FW, U = FW.U, G = FW.Gfx;
-  const NS = 3000, NT = 700, N = NS + NT;
+  const NS = 3000, NT = 2600, N = NS + NT;
   // Arten: 0 Flamme, 1 Rauch, 2 Dampf/Gischt, 3 Funke, 4 Wasser, 5 Splitter
   const VS = [
     'attribute vec3 iPos; attribute vec4 iA; attribute vec4 iB; attribute vec3 iAxis;',
@@ -19,10 +19,20 @@
     'uniform sampler2D tN; uniform float uTime, uGain; uniform vec3 uSunCol, uAmb, uFireCol;',
     'varying vec2 vUv; varying vec4 vA; varying vec3 vB; varying float vY; varying vec3 vSunV;',
     'void main(){',
-    '  vec2 p = vUv * 2.0 - 1.0; float r2 = dot(p, p); if (r2 > 1.0) discard;',
+    '  vec2 p = vUv * 2.0 - 1.0; float r2 = dot(p, p); if (r2 > 1.0 && vA.z < 5.5) discard;',
     '  float life = vA.x, seed = vA.y, kind = vA.z, alpha = vA.w, heat = vB.x, glow = vB.y, size = vB.z;',
     '  vec2 nu = vUv * 0.33 + vec2(seed * 7.13, seed * 3.71); vec4 o;',
-    '  if (kind < 0.5) {',
+    '  if (kind > 5.5) {',                                             // zusammenhängende, züngelnde Flamme
+    '    float y = vUv.y, x = p.x, sd = seed * 7.0, t = uTime * (0.9 + 0.25 * fract(seed * 5.7));',
+    '    float a = texture2D(tN, vec2(x * 0.13 + sd, y * 0.30 - t * 0.46)).r - 0.5, b = texture2D(tN, vec2(x * 0.36 + sd * 1.7, y * 0.62 - t * 0.92)).g - 0.5, d = texture2D(tN, vec2(x * 0.95 + sd * 2.3, y * 1.25 - t * 1.65)).b - 0.5;',
+    '    x += (a * 2.3 + b * 1.1) * y;',
+    '    float w = mix(0.66, 0.1, pow(y, 0.8)) * (0.75 + 0.25 * smoothstep(0.0, 0.2, y));',
+    '    float f = (1.0 - abs(x) / w) * 0.75 + b * 3.0 * (0.25 + y) + d * 1.9 * (0.3 + y) + a * 2.2 * y - y * 0.55 + 0.12;',
+    '    float I = smoothstep(0.0, 0.5, f) * smoothstep(0.0, 0.07, y) * smoothstep(1.0, 0.8, y) * smoothstep(1.0, 0.75, abs(p.x));',
+    '    float T = clamp(f * 0.75, 0.0, 1.0) * (1.0 - 0.6 * y) * heat;',
+    '    vec3 c = mix(vec3(0.55, 0.05, 0.004), vec3(1.0, 0.27, 0.02), smoothstep(0.02, 0.35, T)); c = mix(c, vec3(1.0, 0.6, 0.17), smoothstep(0.3, 0.9, T));',
+    '    o = vec4(c * (0.55 + 2.6 * T) * I * alpha * uGain, I * alpha * 0.5);',
+    '  } else if (kind < 0.5) {',
     '    float n = texture2D(tN, nu * 1.25 + vec2(0.0, -uTime * 0.6)).r, n2 = texture2D(tN, nu * 3.3 + vec2(seed, -uTime * 1.25)).g;',
     '    float w = 1.0 - p.x * p.x * (1.0 + 1.6 * vUv.y), h = 1.0 - p.y * p.y; float f = clamp(w, 0.0, 1.0) * h * (0.5 + n * 0.95 + n2 * 0.5);',
     '    float er = life * life; f = smoothstep(er * 0.85 + 0.2, er * 0.85 + 0.8, f);',
@@ -31,18 +41,19 @@
     '    o = vec4(c * T * 2.7 * alpha * uGain, f * 0.5 * alpha);',
     '  } else if (kind < 2.5) {',
     '    float n = texture2D(tN, nu + vec2(0.0, -uTime * 0.025)).r, n2 = texture2D(tN, nu * 2.9 + 0.3).g;',
-    '    float d = 1.0 - r2, a = smoothstep(0.0, 0.7, d * (0.3 + n * 1.15 + n2 * 0.4) - 0.1);',
-    '    a *= alpha * smoothstep(0.0, kind < 1.5 ? 0.1 : 0.2, life) * (1.0 - smoothstep(0.45, 1.0, life));',
+    '    float n3 = texture2D(tN, nu * 6.1 + 0.7).b; float bil = abs(n - 0.5) * -2.2 + 0.35 + (n2 - 0.5) * 1.5 + (n3 - 0.5) * 0.7; float d = 1.0 - sqrt(r2), a = smoothstep(0.02, 0.5, d * 1.05 + bil * 0.42 * smoothstep(0.0, 0.3, d) - 0.12);',
+    '    a *= alpha * smoothstep(0.0, kind < 1.5 ? 0.03 : 0.2, life) * (1.0 - smoothstep(kind < 1.5 ? 0.35 : 0.45, 1.0, life));',
     '    a *= smoothstep(0.0, 0.22 * size + 0.05, vY);',
-    '    vec3 nr = normalize(vec3(p, sqrt(max(0.0, 1.0 - r2)) * 0.8)); float ld = clamp(dot(nr, normalize(vSunV)) * 0.6 + 0.4, 0.0, 1.0);',
+    '    vec3 nr = normalize(vec3(p + vec2(n2 - 0.5, n3 - 0.5) * 1.8, sqrt(max(0.0, 1.0 - r2)) * 0.8 + 0.1)); float ld = clamp(dot(nr, normalize(vSunV)) * 0.6 + 0.4, 0.0, 1.0);',
     '    vec3 base = mix(vec3(0.035, 0.032, 0.03), vec3(0.8, 0.82, 0.84), heat) * (0.7 + 0.6 * n2);',
-    '    vec3 col = base * (uAmb + uSunCol * ld * 0.55);',
-    '    float gl = glow * pow(1.0 - life, 5.0); col += uFireCol * gl * (0.25 + 0.75 * clamp(0.5 - p.y * 0.8, 0.0, 1.0)) * (0.5 + n);',
+    '    vec3 am = mix(vec3(dot(uAmb, vec3(0.333))), uAmb, 0.35); vec3 col = base * (am + uSunCol * ld * 0.6) * (0.75 + bil * 0.6);',
+    '    float gl = glow * pow(1.0 - life, 22.0); col += uFireCol * gl * 0.42 * clamp(0.35 - p.y * 0.9 + bil * 0.5, 0.0, 1.0) * (0.3 + n);',
     '    o = vec4(col * a, a);',
     '  } else if (kind < 3.5) {',
     '    float f = 1.0 - r2; f *= f; o = vec4(vec3(1.0, 0.5, 0.12) * f * 16.0 * uGain * alpha * (1.0 - life * life), 0.0);',
     '  } else if (kind < 4.5) {',
-    '    float n = texture2D(tN, nu * 2.2 + vec2(0.0, uTime * 0.7)).b; float d = 1.0 - r2, a = smoothstep(0.02, 0.6, d * (0.45 + n * 0.9)) * alpha;',
+    '    float n = texture2D(tN, vec2(p.x * 0.5 + seed * 5.0, p.y * 0.16 + seed * 3.0)).b, d = (1.0 - p.x * p.x) * smoothstep(1.0, 0.35, abs(p.y));',
+    '    float a = smoothstep(0.12, 0.75, d * (0.4 + n * 1.1)) * alpha;',
     '    vec3 lum = uAmb * 1.25 + uSunCol * 0.42; vec3 col = mix(vec3(dot(lum, vec3(0.333))), lum, 0.3) * vec3(0.88, 0.93, 0.97) * (0.75 + 0.5 * n) + uFireCol * glow * 0.4;',
     '    o = vec4(col * a, a * 0.85);',
     '  } else {',
@@ -97,7 +108,7 @@
         const o = i * 3, k = kind[i], t = age[i] / life[i];
         vel[o + 1] -= grav[i] * dt;
         const d = Math.max(0, 1 - drag[i] * dt); vel[o] *= d; vel[o + 1] *= d; vel[o + 2] *= d;
-        if (k === 1 || k === 2) { const w = Math.min(1, (0.25 + t) * dt * 1.2); vel[o] += (wx - vel[o]) * w; vel[o + 2] += (wz - vel[o + 2]) * w; }
+        if (k === 1 || k === 2) { const w = Math.min(1, (0.25 + t) * dt * 1.2), hw = 1 + Math.min(1.6, pos[o + 1] * 0.05); vel[o] += (wx * hw - vel[o]) * w; vel[o + 2] += (wz * hw - vel[o + 2]) * w; }
         pos[o] += vel[o] * dt; pos[o + 1] += vel[o + 1] * dt; pos[o + 2] += vel[o + 2] * dt;
         if ((k === 3 || k === 5) && pos[o + 1] < 0.03) { pos[o + 1] = 0.03; vel[o + 1] *= -0.3; vel[o] *= 0.5; vel[o + 2] *= 0.5; }
         rot[i] += rv[i] * dt;
@@ -116,7 +127,6 @@
         dB[o4] = tB[s4]; dB[o4 + 1] = tB[s4 + 1]; dB[o4 + 2] = tB[s4 + 2]; dB[o4 + 3] = tB[s4 + 3]; dX[o3] = tX[s3]; dX[o3 + 1] = tX[s3 + 1]; dX[o3 + 2] = tX[s3 + 2];
         dep[n] = (tP[s3] - cx) * fx + (tP[s3 + 1] - cy) * fy + (tP[s3 + 2] - cz) * fz; n++;
       }
-      nT = 0;
       order.length = n; for (let i = 0; i < n; i++) order[i] = i;
       order.sort((a, b) => dep[b] - dep[a]);
       const bP = aP.array, bA = aA.array, bB = aB.array, bX = aX.array;
@@ -128,6 +138,7 @@
       geo.instanceCount = n; mesh.visible = n > 0;
       aP.needsUpdate = aA.needsUpdate = aB.needsUpdate = aX.needsUpdate = true;
     };
+    P.begin = function () { nT = 0; };                     // zu Beginn jedes Rechenschritts; dazwischen bleibt das Bild stehen (Pause, schnelle Bildschirme)
     P.clear = function () { life.fill(0); nT = 0; geo.instanceCount = 0; };
     return P;
   }

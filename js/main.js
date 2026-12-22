@@ -12,7 +12,7 @@
   if (qs.get('q')) opt.q = qs.get('q');
   const best = U.store.get('best', {}), LIST = FW.Missions.LIST, STEP = 1 / 60;
   const SEATS = { drive: 'Fahrer', nozzle: 'Am Strahlrohr', monitor: 'Dachwerfer', ladder: 'Leiterkorb' };
-  let renderer, scene, camera, post, C, W, T, P, F, Wa, A, I, LF, DL, V, other, ctx, run = null, crew;
+  let renderer, scene, camera, post, C, W, T, Li, P, F, Wa, A, I, LF, DL, V, other, ctx, run = null, crew;
   let mode = 'boot', q = 1, skyP = null, seat = 'drive', camMode = 0, spray = false, used = false, helpFrom = null, time = 0, hydT = 0, hydPos = null, flowing = 0, statusN = 2, dest = null, hintKey = '';
   const save = () => U.store.set('opt', opt);
   let toastT = 0;
@@ -25,7 +25,7 @@
   function setQ(level) {
     q = level; const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(level <= 0 ? Math.min(dpr, 1) : level === 1 ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5));
-    W.setQuality(level); post.configure(level, level >= 2 ? 4 : level === 1 ? 2 : 0); P.scale = level >= 2 ? 1 : level === 1 ? 0.7 : 0.45; resize();
+    W.setQuality(level); Li.setQuality(level); post.configure(level, level >= 2 ? 4 : level === 1 ? 2 : 0); P.scale = level >= 2 ? 1 : level === 1 ? 0.7 : 0.45; resize();
   }
   function applyQ() { setQ(opt.q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 2) : +opt.q); slow = 0; settleT = 3; }
   let fAvg = 16, slow = 0, settleT = 3;
@@ -101,7 +101,7 @@
   }
 
   // ---------- Kameras ----------
-  const cam = { head: 0, orb: { az: 0, el: 0.24, dist: 12.5 }, yaw: 0, pitch: -0.05, fov: 62, snap: true };
+  const cam = { head: 0, orb: { az: 0, el: 0.24, dist: 12.5 }, yaw: 0, pitch: -0.13, fov: 62, snap: true };
   const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   function clearView(from, to) {            // Kamera nicht in Häuser stellen
     const bx = C.near(to.x, to.z, 30);
@@ -141,16 +141,16 @@
 
   // ---------- Ein Rechenschritt ----------
   const ctrl = { drive: 0, steer: 0, park: false, lx: 0, ly: 0, le: 0 }, env = { boxes: [], cars: null }, idle = { drive: 0, steer: 0, park: true }, noEnv = { boxes: [] };
-  let boxT = 0, ladMove = 0;
+  let boxT = 0, ladMove = 0; const carsAll = [], lifeEnv = { cam: null, fire: null, V: null, hyd: null, time: 0 }, firePos = [0, 0];
   function step(dt) {
-    time += dt; G.u.uTime.value = time;
+    time += dt; G.u.uTime.value = time; P.begin();
     I.update();
     const a = I.ax, play = mode === 'play', L = I.look;
     ctrl.drive = ctrl.steer = ctrl.lx = ctrl.ly = ctrl.le = 0; ctrl.park = !play || seat !== 'drive' || run.phase === 'alarm';
     if (play && seat === 'drive') { ctrl.drive = Math.abs(a.f) > Math.abs(a.au) ? a.f : a.au; ctrl.steer = Math.abs(a.s) > Math.abs(a.ar) ? a.s : a.ar; }
     if (play && seat === 'drive' && Math.abs(ctrl.drive) > 0.3 && Math.abs(V.v) < 0.1 && toastT <= 0 && run.phase !== 'alarm') { if (V.pump.on) say('Mit laufender Pumpe fährt das Fahrzeug nicht. Pumpe aus: P.', ''); else if (!V.stowed()) say(V.lad.want ? 'Erst Leiter und Stützen einfahren: O.' : 'Leiter und Stützen fahren noch ein …', ''); }
     boxT -= dt; if (boxT <= 0) { boxT = 0.3; env.boxes = C.near(V.x, V.z, 34).slice(); Wa.boxes = C.near(seat === 'nozzle' ? crew.x : V.x, seat === 'nozzle' ? crew.z : V.z, 70).slice(); }
-    env.cars = T.cars;
+    if (Li.active) { env.cars = carsAll; carsAll.length = 0; for (const c of T.cars) carsAll.push(c); for (const c of Li.cars) if (c.on) carsAll.push(c); } else env.cars = T.cars;
     // Wasser
     const Pm = V.pump; let K = 0, want = false; flowing = 0;
     if (play && seat === 'nozzle') {
@@ -184,7 +184,7 @@
     V.update(dt, ctrl, env); other.update(dt, idle, noEnv);
     // Trupp am Strahlrohr
     if (seat === 'nozzle') {
-      const y = C.h(crew.x, crew.z); crew.g.position.set(crew.x, y + Math.abs(Math.sin(time * 9)) * 0.03 * Math.min(1, crew.walk || 0), crew.z); crew.g.rotation.y = crew.yaw; crew.P.nozzle.rotation.x = -crew.pitch;
+      const y = C.h(crew.x, crew.z); crew.wv = U.damp(crew.wv || 0, crew.walk || 0, 10, dt); crew.g.position.set(crew.x, y + crew.P.walk(crew.wv, dt, false), crew.z); crew.g.rotation.y = crew.yaw; crew.P.nozzle.rotation.x = -crew.pitch; crew.P.aim();
       crew.g.visible = camMode === 0; V.model.outlet.getWorldPosition(v1); Wa.hose('att', v1.x, v1.y, v1.z, crew.x - Math.sin(crew.yaw) * 0.25, y + 0.95, crew.z - Math.cos(crew.yaw) * 0.25);
     }
     // Hydrant
@@ -193,7 +193,8 @@
     // Drehleiter im Wohnungs-Einsatz: das Löschfahrzeug speist
     if (V.kind === 'dl' && run.def.site === 'wohnung') { const near = Math.hypot(V.x - other.x, V.z - other.z) < 70 && V.lad.jacks > 0.99; if (near && !Pm.supply) { Pm.supply = true; say('Wasserversorgung vom Löschfahrzeug steht. Pumpe mit P einschalten.', 'good'); } if (near) { other.model.outlet.getWorldPosition(v1); V.model.root.getWorldPosition(v2); V.fwd(v3); Wa.hose('sup', v1.x, v1.y, v1.z, v2.x - v3.x * 4.4, 1.0, v2.z - v3.z * 4.4); } else if (!Pm.hyd) { Pm.supply = false; Wa.hoseOff('sup'); } }
     if (play) T.update(dt, V); else T.update(dt, null);
-    F.update(dt, camera, time); Wa.update(dt);
+    F.frozen = !play || run.phase === 'alarm'; F.update(dt, camera, time); Wa.update(dt);
+    { let bn = null, bf = 0.12; for (const n of F.nodes) if (n.flame > bf) { bf = n.flame; bn = n; } if (bn) { firePos[0] = bn.x; firePos[1] = bn.z; } lifeEnv.cam = camera.position; lifeEnv.fire = bn && Math.abs(bn.x - camera.position.x) < 160 ? firePos : null; lifeEnv.V = V; lifeEnv.hyd = Pm.hyd || (hydT > 0 ? hydPos : null); lifeEnv.time = time; Li.update(dt, lifeEnv); }
     if (play) { run.update(dt); if (run.done && mode === 'play') showResult(); }
   }
 
@@ -297,13 +298,13 @@
     renderer.outputEncoding = THREE.sRGBEncoding; U.maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(54, 1, 0.3, 3200);
     G.initMaterials(); C = FW.City.build(); W = FW.World.create(scene, renderer, C); post = FW.Post.create(renderer);
-    P = FW.FX.create(scene); F = FW.Fire.create(scene, P, post); Wa = FW.Water.create(scene, P, F, C); T = FW.Traffic.create(scene, C);
+    P = FW.FX.create(scene); F = FW.Fire.create(scene, P, post); Wa = FW.Water.create(scene, P, F, C); T = FW.Traffic.create(scene, C); Li = FW.Life.create(scene, C);
     LF = FW.Vehicle.create(scene, 'lf', C); DL = FW.Vehicle.create(scene, 'dl', C); V = LF; other = DL;
     const cp = FW.Model.person('ff'); crew = { P: cp, g: cp.g, x: 0, z: 0, yaw: 0, pitch: 0.1, walk: 0 }; crew.g.visible = false; scene.add(crew.g);
     A = FW.Audio.create(); I = FW.Input.create(canvas); I.onAction = action;
     I.bind({ joyL: $('joyL'), joyR: $('joyR'), water: $('bWater'), extP: $('bExtP'), extM: $('bExtM') });
     F.onEvent = (n) => { if (n === 'glass') A.glass(); else if (n === 'ignite') A.whoosh(); };
-    ctx = { scene, C, W, T, F, P, Wa, A, V, other, say, radio, status: (n) => { statusN = n; }, dest: (d) => { dest = d; }, seat: () => seat };
+    ctx = { scene, C, W, T, Li, F, P, Wa, A, V, other, say, radio, status: (n) => { statusN = n; }, dest: (d) => { dest = d; }, seat: () => seat };
     applyQ(); addEventListener('resize', resize);
     // Knöpfe
     document.querySelectorAll('#btns [data-act]').forEach((b) => b.addEventListener('click', () => action(b.dataset.act)));
@@ -330,17 +331,41 @@
     }
     requestAnimationFrame(frame);
   }
+  // Rückspiegel: echte zweite Ansicht nach hinten, abwechselnd links und rechts
+  let mirN = 0; const mirCam = new THREE.PerspectiveCamera(30, 0.5, 0.4, 260), mirRT = [], mv = new THREE.Vector3(), mq = new THREE.Quaternion();
+  function mirrors() {
+    const ms = V.model.mirrors, on = q >= 1 && seat === 'drive' && camMode === 1 && mode === 'play';
+    if (!on) { for (const m of ms) if (m.userData.std) { m.material = m.userData.std; m.userData.std = null; } return; }
+    mirN++; if (mirN % 2) return; const k = (mirN / 2) % 2 | 0, m = ms[k];
+    if (!mirRT[k]) mirRT[k] = { rt: new THREE.WebGLRenderTarget(160, 320, { type: THREE.HalfFloatType }), mat: null };
+    const R = mirRT[k]; if (!R.mat) { R.rt.texture.wrapS = THREE.RepeatWrapping; R.rt.texture.repeat.x = -1; R.mat = new THREE.MeshBasicMaterial({ map: R.rt.texture, color: 0xd0d4d8 }); }
+    m.getWorldPosition(mirCam.position); V.model.body.getWorldQuaternion(mq); mv.set(m.userData.s * 0.1, -0.07, -1).applyQuaternion(mq); mirCam.lookAt(mirCam.position.x + mv.x, mirCam.position.y + mv.y, mirCam.position.z + mv.z); mirCam.updateMatrixWorld();
+    const sh = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; for (const x of ms) x.visible = false; V.model.cabin.visible = false;
+    renderer.setRenderTarget(R.rt); renderer.render(scene, mirCam); renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = sh; renderer.toneMapping = tm; for (const x of ms) x.visible = true; V.model.cabin.visible = true;
+    if (!m.userData.std) m.userData.std = m.material; m.material = R.mat;
+  }
+  // Armaturenbrett: Drehzahl, Tempo, Kontrolllampen
+  let dashT = 0;
+  function dash(dt) {
+    dashT -= dt; if (dashT > 0 || seat !== 'drive' || camMode !== 1) return; dashT = 0.08;
+    const D = V.model.dash, g = D.g, dial = (x, f, max, txt, unit) => { g.strokeStyle = '#59636e'; g.lineWidth = 3; g.beginPath(); g.arc(x, 100, 74, 2.36, 7.07); g.stroke(); g.font = '600 15px Arial'; g.textAlign = 'center'; for (let i = 0; i <= max; i++) { const a = 2.36 + (i / max) * 4.71, c = Math.cos(a), s = Math.sin(a); g.strokeStyle = '#e8edf2'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + c * 72, 100 + s * 72); g.lineTo(x + c * 63, 100 + s * 63); g.stroke(); g.fillStyle = '#e8edf2'; g.fillText(String(i * (unit === 'km/h' ? 20 : 5)), x + c * 49, 105 + s * 49); } const a = 2.36 + U.clamp(f, 0, 1) * 4.71; g.strokeStyle = '#ff4a30'; g.lineWidth = 5; g.beginPath(); g.moveTo(x, 100); g.lineTo(x + Math.cos(a) * 60, 100 + Math.sin(a) * 60); g.stroke(); g.fillStyle = '#23282e'; g.beginPath(); g.arc(x, 100, 9, 0, 6.3); g.fill(); g.fillStyle = '#e8edf2'; g.font = '700 21px Arial'; g.fillText(txt, x, 152); g.font = '500 12px Arial'; g.fillStyle = '#9aa3ad'; g.fillText(unit, x, 168); };
+    g.fillStyle = '#0a0c0f'; g.fillRect(0, 0, 512, 192); const k = Math.abs(V.v) * 3.6; dial(100, V.rpm / 2500, 5, String(Math.round(V.rpm / 100) / 10).replace('.', ','), 'x 100 1/min'); dial(412, k / 120, 6, String(Math.round(k)), 'km/h');
+    const L = (y, on, c, t) => { g.fillStyle = on ? c : '#20252b'; g.fillRect(206, y, 100, 26); g.fillStyle = on ? '#0a0c0f' : '#69737e'; g.font = '700 14px Arial'; g.textAlign = 'center'; g.fillText(t, 256, y + 18); }; L(16, V.blue, '#5b9bff', 'BLAULICHT'); L(48, V.siren, '#e2e84a', 'HORN'); L(80, V.lights, '#7fe08c', 'LICHT'); L(112, V.bp > 0.1 || run.phase === 'alarm', '#ff5a48', 'BREMSE');
+    g.fillStyle = '#e8edf2'; g.font = '700 20px Arial'; g.fillText(V.dir < 0 ? 'R' : 'D' + V.gear, 256, 168); D.t.needsUpdate = true; V.model.dashMat.color.setScalar(0.9 + W.night * 0.4);
+  }
   function draw(dt) {
     updateCamera(dt || STEP); P.update(dt || 0, camera);
     W.update(dt || 0, T.time, seat === 'nozzle' ? v1.set(crew.x, 0, crew.z) : camera.position);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').className = ''; }
     if (mode === 'play' || mode === 'pause') hud();
     if (A && A.ready) { const d = Math.hypot(camera.position.x - V.x, camera.position.z - V.z); A.update({ rpm: V.rpm, load: V.thr, cab: seat === 'drive' && camMode === 1, far: d > 25, speed: Math.abs(V.v), siren: V.siren && mode === 'play', pump: V.pump.bar, flow: flowing ? Math.min(1, flowing / 600 + 0.35) : 0, splash: Wa.splash, steam: Wa.hitHot, fire: F.near * 0.25, hyd: ladMove + (V.kind === 'dl' && V.lad.jacks > 0 && V.lad.jacks < 1 ? 1 : 0), slip: V.slip }, dt || STEP); }
+    dash(dt || 0); mirrors();
     post.render(scene, camera);
   }
   // Für Tests: Rechenschritte von außen auslösen
   FW.dbg = { manual: false, step(n, render) { for (let i = 0; i < (n || 1); i++) { step(STEP); if (render === false) P.update(STEP, camera); } if (render !== false) draw(STEP); }, draw: () => draw(STEP), get s() { return { mode, seat, phase: run && run.phase, t: run && run.t, x: V.x, z: V.z, yaw: V.yaw, v: V.v, burning: F.burning, active: F.active, tank: V.pump.tank, bar: V.pump.bar, flow: V.pump.flow, hits: V.hits, pen: run && run.pen, step: run && run.step, done: run && run.done, alive: P.alive, q }; },
-    get o() { return { V, run, F, T, C, W, I, crew, P, Wa, cam, camera, post, action, setSeat, startGame, prepare, opt, LF, DL }; } };
+    get o() { return { renderer, V, run, F, T, Li, C, W, I, crew, P, Wa, cam, camera, post, action, setSeat, startGame, prepare, opt, LF, DL }; } };
   FW.dbg.view = function (px, py, pz, tx, ty, tz, fov) { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); if (fov) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); P.update(0, camera); W.update(0, T.time, camera.position); post.render(scene, camera); };
   if (window.THREE) init(); else showErr('Die 3D-Bibliothek konnte nicht geladen werden. Bitte die Seite neu laden.');
 })();

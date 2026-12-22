@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const FW = window.FW, U = FW.U;
-  const N = 460, ND = 220, rnd = Math.random, sr = () => rnd() * 2 - 1;
+  const N = 520, ND = 220, rnd = Math.random, sr = () => rnd() * 2 - 1;
 
   function create(scene, P, F, C) {
     const W = { used: 0, boxes: [], hitHot: 0, hitAny: 0, splash: 0 };
@@ -46,8 +46,18 @@
         if (!dead && y < C.h(x, z) + 0.04) { dead = true; mist = true; if (rnd() < 0.3) wet(x, z); }
         if (!dead) for (let k = 0; k < B.length; k++) { const b = B[k]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.h) { dead = true; mist = true; break; } }
         if (dead) { on[i] = 0; if (mist) { W.splash = 1; if (rnd() < 0.3) P.emit(2, x - vel[o] * dt, y - vel[o + 1] * dt + 0.1, z - vel[o + 2] * dt, sr() * 1.2 - vel[o] * 0.04, 0.6 + rnd() * 1.6, sr() * 1.2 - vel[o + 2] * 0.04, 0.5 + rnd() * 0.5, 0.35, 1.4, 0.2, 0.92, 0, 1.5, 1, 0); } continue; }
-        const a = age[i], s = spr[i] ? 0.32 + a * 1.9 : 0.17 + a * 0.5, k = spr[i] ? 0.024 : 0.036;
-        P.draw(4, x, y, z, s, a * 0.2, sd[i], (spr[i] ? 0.34 : 0.62) * Math.max(0.25, 1 - a * 0.22), 0, 0, vel[o] * k, vel[o + 1] * k, vel[o + 2] * k);
+        const a = age[i], sp = Math.hypot(vel[o], vel[o + 1], vel[o + 2]) || 1, ux = vel[o] / sp, uy = vel[o + 1] / sp, uz = vel[o + 2] / sp, q = sd[i], q2 = (q * 7.31) % 1 - 0.5, q3 = (q * 13.7) % 1 - 0.5, q4 = (q * 29.3) % 1 - 0.5;
+if (spr[i]) {
+          // Sprühstrahl: feine Tropfen-Striche in einem Schleier
+          const w = 0.12 + a * 1.3; P.draw(2, x, y, z, 0.3 + a * 2.2, 0.4, q, 0.075, 0.95, 0, 0, 0, 0);
+          for (let k = 0; k < 3; k++) { const r1 = ((q2 + 0.5) * (k + 1) * 3.1) % 1 - 0.5, r2 = ((q3 + 0.5) * (k + 2) * 2.3) % 1 - 0.5, r3 = ((q4 + 0.5) * (k + 1) * 4.7) % 1 - 0.5; P.draw(4, x + r1 * w, y + r2 * w, z + r3 * w, 0.028 + 0.02 * q, 0, q, 0.6, 0, 0, ux * 9, uy * 9, uz * 9); }
+        } else {
+          // Vollstrahl: geschlossener Kern, der nach und nach in Strähnen und Tropfen zerfällt
+          const w = 0.02 + a * 0.32, core = Math.max(0.16, 0.95 - a * 0.75);
+          P.draw(4, x, y, z, 0.075 + a * 0.13, 0, q, core, 0, 0, ux * 11, uy * 11, uz * 11);
+          P.draw(4, x + q2 * w * 2, y + q3 * w * 2, z + q4 * w * 2, 0.035 + a * 0.02, 0, (q * 3.3) % 1, 0.7, 0, 0, ux * 9, uy * 9, uz * 9);
+          if (a > 0.25) P.draw(2, x, y, z, 0.2 + a * 0.9, 0.4, q, Math.min(0.09, (a - 0.25) * 0.14), 0.95, 0, 0, 0, 0);
+        }
       }
     };
     W.clear = function () { on.fill(0); dCount = dN = 0; for (let i = 0; i < ND; i++) dec.setMatrixAt(i, zero); dec.instanceMatrix.needsUpdate = true; W.used = 0; for (const k in hoses) W.hoseOff(k); };
@@ -64,7 +74,9 @@
       if (len > 3) { add(ax + dx * 0.33 + px * sl, g(ax + dx * 0.33 + px * sl, az + dz * 0.33 + pz * sl), az + dz * 0.33 + pz * sl); add(ax + dx * 0.66 - px * sl * 0.7, g(ax + dx * 0.66 - px * sl * 0.7, az + dz * 0.66 - pz * sl * 0.7), az + dz * 0.66 - pz * sl * 0.7); }
       if (by > 0.5) add(bx - ux * e * 0.8, yb == null ? g(bx - ux * e, bz - uz * e) : yb, bz - uz * e * 0.8);
       add(bx, by, bz);
-      h.mesh.geometry.dispose(); h.mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.min(64, 12 + (len * 1.5 | 0)), 0.042, 6, false); h.mesh.visible = true;
+      const cur = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), nP = Math.min(90, 14 + (len * 2.2 | 0)), sm = cur.getPoints(nP);
+      for (const p of sm) p.y = Math.max(p.y, C.h(p.x, p.z) + 0.05);
+      h.mesh.geometry.dispose(); h.mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sm, false, 'centripetal'), nP + 6, 0.04, 8, false); h.mesh.visible = true;
     };
     W.hoseOff = function (key) { const h = hoses[key]; if (h) { h.mesh.visible = false; h.a.x = 1e9; } };
     return W;

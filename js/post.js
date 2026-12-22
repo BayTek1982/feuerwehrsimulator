@@ -14,7 +14,7 @@
 
   function create(renderer) {
     const ok = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
-    const P = { ok, on: false, level: 0, look: { exp: 0.62, bloom: 0.3, thr: 2.6, sat: 1.08, con: 1.09, vig: 0.24, grain: 0.028, ao: 1, tint: new THREE.Vector3(1, 1, 1) } };
+    const P = { ok, on: false, level: 0, look: { exp: 0.62, bloom: 0.3, thr: 2.6, sat: 1.1, con: 1.06, vig: 0.24, grain: 0.028, ao: 1, tint: new THREE.Vector3(1, 1, 1) } };
     let W = 2, H = 2, level = 0, msaa = 0, rtScene = null, rtAO = null, rtAO2 = null;
     const bl = [];
     const tri = new THREE.BufferGeometry();
